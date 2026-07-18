@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>キョウトミナミSS オイル・ピット在庫管理</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            background-color: #eef2f7;
+            padding: 15px;
+            text-align: center;
+            margin: 0;
+        }
+        .container {
+            background: white;
+            max-width: 500px;
+            margin: 10px auto;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        h1 { color: #2b3a4a; font-size: 22px; margin-bottom: 20px; }
+        
+        /* 入出力切り替えスイッチ */
+        .type-selector {
+            display: flex;
+            background: #eee;
+            padding: 4px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .type-btn {
+            flex: 1;
+            padding: 12px;
+            font-size: 16px;
+            font-weight: bold;
+            border: none;
+            background: none;
+            border-radius: 6px;
+            cursor: pointer;
+            color: #666;
+            transition: all 0.2s;
+        }
+        .type-btn.active-in { background: #228be6; color: white; }
+        .type-btn.active-out { background: #fa5252; color: white; }
+        
+        .form-group {
+            text-align: left;
+            margin-bottom: 18px;
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            font-size: 14px;
+            color: #495057;
+            margin-bottom: 6px;
+        }
+        select, input[type="text"], input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+        
+        /* 手打ち欄用のスタイル（最初は非表示） */
+        .custom-input-group {
+            background-color: #fff9db;
+            padding: 10px;
+            border: 1px solid #fab005;
+            border-radius: 6px;
+            display: none;
+        }
+        
+        /* カメラ・写真エリア */
+        #cameraSection {
+            background: #f8f9fa;
+            border: 2px dashed #dee2e6;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 18px;
+            text-align: center;
+        }
+        .file-input-btn {
+            background-color: #4dabf7;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            display: inline-block;
+            font-size: 14px;
+        }
+        #preview {
+            max-width: 100%;
+            max-height: 150px;
+            margin-top: 10px;
+            border-radius: 6px;
+            display: none;
+        }
+        
+        /* 送信ボタン */
+        .submit-btn {
+            width: 100%;
+            padding: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            color: white;
+            background-color: #12b886;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-top: 10px;
+        }
+        .submit-btn:hover { opacity: 0.9; }
+        .submit-btn:disabled { background-color: #cccccc; cursor: not-allowed; }
+        
+        #loading {
+            font-weight: bold;
+            color: #228be6;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>📦 オイル・ピット商品 在庫管理</h1>
+        
+        <div id="loading">📡 スプレッドシートから最新の商品データを読み込み中...</div>
+        
+        <!-- 1. 仕入れ / 販売 の切り替え -->
+        <div class="type-selector">
+            <button class="type-btn active-in" id="btnIn" onclick="changeType('仕入れ')">📥 仕入れ (IN)</button>
+            <button class="type-btn" id="btnOut" onclick="changeType('販売')">📤 販売・使用 (OUT)</button>
+        </div>
+
+        <!-- 2. ジャンル選択 -->
+        <div class="form-group">
+            <label>① ジャンルを選択</label>
+            <select id="genreSelect" onchange="filterProducts()" disabled>
+                <option value="">-- ジャンルを選んでください --</option>
+                <option value="エレメント">エレメント</option>
+                <option value="電球">電球</option>
+                <option value="オイル等">オイル等</option>
+                <option value="GENRE_OTHER">❌ その他（新しいジャンルを手打ち）</option>
+            </select>
+        </div>
+
+        <!-- 2-2. 【新機能】ジャンルの手打ち入力欄 -->
+        <div class="form-group custom-input-group" id="customGenreGroup">
+            <label style="color:#e67e22;">✍️ ①-2 ジャンル名を手打ちしてください</label>
+            <input type="text" id="customGenreInput" placeholder="例：日用品、工具、洗車メンテ など">
+        </div>
+
+        <!-- 3. 商品名選択 -->
+        <div class="form-group">
+            <label>② 商品（型番）を選択</label>
+            <select id="productSelect" onchange="checkCustomProduct()" disabled>
+                <option value="">-- 先にジャンルを選んでください --</option>
+            </select>
+        </div>
+
+        <!-- 3-2. 商品名の手打ち入力欄 -->
+        <div class="form-group custom-input-group" id="customProductGroup">
+            <label style="color:#e67e22;">✍️ ②-2 商品名を手打ちしてください</label>
+            <input type="text" id="customProductInput" placeholder="例：特注オイル A-100、〇〇バルブなど">
+        </div>
+
+        <!-- 4. 数量入力 -->
+        <div class="form-group">
+            <label id="qtyLabel">③ 仕入れ数量</label>
+            <input type="number" id="qtyInput" min="0.01" step="any" placeholder="個数またはL数を入力">
+        </div>
+
+        <!-- 5. 伝票カメラ写真 -->
+        <div id="cameraSection">
+            <label style="text-align:center; margin-bottom:10px;">📄 仕入れ伝票の添付（カメラまたはフォルダ）</label>
+            <label class="file-input-btn">
+                📸 写真を撮る / フォルダから選択
+                <input type="file" id="cameraInput" accept="image/*" style="display:none;" onchange="handleImage(this)">
+            </label>
+            <div id="fileName" style="font-size:12px; color:#666; margin-top:5px;"></div>
+            <img id="preview" alt="伝票プレビュー">
+        </div>
+
+        <!-- 6. 決定ボタン -->
+        <button class="submit-btn" id="submitBtn" onclick="submitData()" disabled>データを送信する</button>
+    </div>
+
+    <script>
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbzNpPiAGufZvbel5jC_63e3bK14_Cl4e8oX4bi4tEpNB17xR2YK7SM6jkxBYOQU3sTXvQ/exec";
+        
+        let currentType = "仕入れ"; 
+        let allProducts = [];       
+        let base64Image = "";       
+        let imageName = "";
+
+        window.onload = function() {
+            fetch(GAS_URL)
+            .then(res => res.json())
+            .then(data => {
+                allProducts = data;
+                document.getElementById("loading").style.display = "none";
+                document.getElementById("genreSelect").disabled = false;
+                document.getElementById("submitBtn").disabled = false;
+            })
+            .catch(err => {
+                console.error(err);
+                document.getElementById("loading").innerText = "【エラー】データ読み込みエラー。デプロイ設定を再確認してください。";
+            });
+        };
+
+        function changeType(type) {
+            currentType = type;
+            const btnIn = document.getElementById("btnIn");
+            const btnOut = document.getElementById("btnOut");
+            const cameraSection = document.getElementById("cameraSection");
+            const qtyLabel = document.getElementById("qtyLabel");
+
+            if(type === "仕入れ") {
+                btnIn.classList.add("active-in");
+                btnOut.classList.remove("active-out");
+                cameraSection.style.display = "block";
+                qtyLabel.innerText = "③ 仕入れ数量";
+            } else {
+                btnIn.classList.remove("active-in");
+                btnOut.classList.add("active-out");
+                cameraSection.style.display = "none";
+                qtyLabel.innerText = "③ 販売・使用数量";
+            }
+
+            clearInputs();
+        }
+
+        function filterProducts() {
+            const selectedGenre = document.getElementById("genreSelect").value;
+            const productSelect = document.getElementById("productSelect");
+            const customGenreGroup = document.getElementById("customGenreGroup");
+            
+            // 初期化
+            productSelect.innerHTML = '<option value="">-- 商品を選んでください --</option>';
+            customGenreGroup.style.display = "none";
+            document.getElementById("customGenreInput").value = "";
+            document.getElementById("customProductGroup").style.display = "none";
+            document.getElementById("customProductInput").value = "";
+            
+            if(!selectedGenre) {
+                productSelect.disabled = true;
+                return;
+            }
+
+            // ジャンル自体が「その他」の場合
+            if (selectedGenre === "GENRE_OTHER") {
+                customGenreGroup.style.display = "block";
+                document.getElementById("customGenreInput").focus();
+                
+                // 商品選択は自動的に「手打ち」固定にする
+                let customOpt = document.createElement("option");
+                customOpt.value = "OTHER";
+                customOpt.text = "❌ マスターにない商品（手打ち入力）";
+                productSelect.appendChild(customOpt);
+                productSelect.value = "OTHER";
+                productSelect.disabled = false;
+                
+                // 商品の手打ち欄も同時に出す
+                document.getElementById("customProductGroup").style.display = "block";
+                return;
+            }
+
+            // 通常ジャンルの場合
+            const filtered = allProducts.filter(p => p.genre === selectedGenre);
+            filtered.forEach(p => {
+                let opt = document.createElement("option");
+                opt.value = p.id;  
+                opt.text = p.name; 
+                productSelect.appendChild(opt);
+            });
+
+            let customOpt = document.createElement("option");
+            customOpt.value = "OTHER";
+            customOpt.text = "❌ マスターにない商品（手打ち入力）";
+            productSelect.appendChild(customOpt);
+            
+            productSelect.disabled = false;
+        }
+
+        function checkCustomProduct() {
+            const productSelect = document.getElementById("productSelect");
+            const customProductGroup = document.getElementById("customProductGroup");
+            
+            if (productSelect.value === "OTHER") {
+                customProductGroup.style.display = "block";
+                document.getElementById("customProductInput").focus();
+            } else {
+                customProductGroup.style.display = "none";
+                document.getElementById("customProductInput").value = "";
+            }
+        }
+
+        function handleImage(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            document.getElementById("fileName").innerText = "選択中: " + file.name;
+            imageName = file.name;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                base64Image = e.target.result;
+                const preview = document.getElementById("preview");
+                preview.src = base64Image;
+                preview.style.display = "inline-block";
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearInputs() {
+            document.getElementById("genreSelect").value = ""; 
+            document.getElementById("productSelect").innerHTML = '<option value="">-- 先にジャンルを選んでください --</option>';
+            document.getElementById("productSelect").disabled = true;
+            document.getElementById("customGenreGroup").style.display = "none";
+            document.getElementById("customGenreInput").value = "";
+            document.getElementById("customProductGroup").style.display = "none";
+            document.getElementById("customProductInput").value = "";
+            document.getElementById("qtyInput").value = "";
+            document.getElementById("cameraInput").value = "";
+            document.getElementById("fileName").innerText = "";
+            document.getElementById("preview").style.display = "none";
+            base64Image = "";
+            imageName = "";
+        }
+
+        function submitData() {
+            const productSelect = document.getElementById("productSelect");
+            let productId = productSelect.value;
+            let productName = productSelect.options[productSelect.selectedIndex].text;
+            let genre = document.getElementById("genreSelect").value;
+            const qty = parseFloat(document.getElementById("qtyInput").value);
+
+            // ジャンル手打ちの処理
+            if (genre === "GENRE_OTHER") {
+                const customGenre = document.getElementById("customGenreInput").value.trim();
+                if (!customGenre) {
+                    alert("ジャンル名を手打ちしてください！");
+                    return;
+                }
+                genre = customGenre;
+            }
+
+            // 商品名手打ちの処理
+            if (productId === "OTHER") {
+                const customName = document.getElementById("customProductInput").value.trim();
+                if (!customName) {
+                    alert("手打ちの商品名を入力してください！");
+                    return;
+                }
+                productName = customName;
+            }
+
+            if (!genre || !productId || !qty || qty <= 0) {
+                alert("各項目を正しく入力してください！");
+                return;
+            }
+
+            const btn = document.getElementById("submitBtn");
+            btn.innerText = "データをスプレッドシートへ送信中...";
+            btn.disabled = true;
+
+            const sendData = {
+                type: currentType,
+                genre: genre,
+                id: productId,
+                name: productName,
+                qty: qty,
+                image: (currentType === "仕入れ") ? base64Image : "",
+                imageName: (currentType === "仕入れ") ? imageName : ""
+            };
+
+            fetch(GAS_URL, {
+                method: "POST",
+                body: JSON.stringify(sendData)
+            })
+            .then(res => res.json())
+            .then(result => {
+                btn.innerText = "データを送信する";
+                btn.disabled = false;
+                if(result.status === "success") {
+                    alert(currentType + 'のデータを正常に記録しました！');
+                    clearInputs();
+                } else {
+                    alert("エラーが発生しました: " + result.message);
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                btn.innerText = "データを送信する";
+                btn.disabled = false;
+                alert("通信エラーが発生しました。");
+            });
+        }
+    </script>
+
+</body>
+</html>
